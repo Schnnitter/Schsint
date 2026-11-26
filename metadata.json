@@ -1,0 +1,6 @@
+{
+  "name": "Schsint",
+  "description": "Modular open-source OSINT intelligence platform for authorized public footprint, domain, and username analysis with standalone HTML/JSON/PDF reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

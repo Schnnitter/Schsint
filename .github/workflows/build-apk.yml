@@ -1,0 +1,91 @@
+name: Build Schsint APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - 'APK/**'
+      - '**.md'
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Assemble Signed Schsint.apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Restore debug signing keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          test -f debug.keystore
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: Assemble debug APK
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Package APK into APK/Schsint.apk
+        run: |
+          mkdir -p APK
+          cp -f app/build/outputs/apk/debug/app-debug.apk APK/Schsint.apk
+          ls -lh APK/Schsint.apk
+          unzip -tq APK/Schsint.apk
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs APK/Schsint.apk
+          else
+            echo "apksigner not found; skipping signature inspection."
+          fi
+
+      - name: Upload Schsint.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Schsint-APK
+          path: APK/Schsint.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Commit updated APK/Schsint.apk
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f APK/Schsint.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update APK/Schsint.apk [skip ci]"
+            git push || echo "Notice: skipped pushing APK/Schsint.apk (check branch permissions)"
+          else
+            echo "APK/Schsint.apk is already up to date."
+          fi
